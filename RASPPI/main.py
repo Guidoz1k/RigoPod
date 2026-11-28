@@ -139,18 +139,36 @@ RES_V_2 = 1296 / 2  # half the vertical resolution
 RES_H_2 = 2304 / 2  # half the horizontal resolution
 SHOW_WINDOWS = True    # False for real measurements
 
-def angle_conversion( cx, cy ): #convert pixel position to fov angle using the arctan and the focal distance
-    x = int( 100 * math.degrees( math.atan( ( cx - RES_H_2 ) / F_PX ) ) )
-    y = int( 100 * math.degrees( math.atan( ( RES_V_2 - cy ) / F_PX ) ) )
+CAM_TILT = math.radians( 45 )   # camera tilted up from horizontal
 
-    return x, y
+def angle_conversion( cx, cy ):
+    # ray through the pixel, in the camera frame (x right, y up, z = optical axis)
+    dx = cx - RES_H_2
+    dy = RES_V_2 - cy
+    dz = F_PX
+
+    # rotate the ray into the body frame (undo the 45 deg camera tilt)
+    bx = dx
+    by =  dy * math.cos( CAM_TILT ) + dz * math.sin( CAM_TILT )
+    bz = -dy * math.sin( CAM_TILT ) + dz * math.cos( CAM_TILT )
+
+    yaw  = math.degrees( math.atan2( bx, bz ) )                     # around the vertical axis
+    elev = math.degrees( math.atan2( by, math.hypot( bx, bz ) ) )   # above the horizon
+    pitch = elev - 45                                               # gimbal pitch 0 = 45 deg up
+
+    return int( 100 * yaw ), int( 100 * pitch )
     
 
 def picam():
     picam2 = Picamera2()
     config = picam2.create_preview_configuration(
         main = { "size": ( 2304, 1296 ), "format": "RGB888" }, # 16:9 with full 75 degrees, sensor is 4608 × 2592, and format ready for opencv
-        controls = { "FrameDurationLimits": ( 33333, 33333 ) } # { "FrameRate": 30 } would sometimes slow down in low light conditions
+        controls = {
+            "FrameDurationLimits": ( 33333, 33333 ),  # fixed 30 Hz
+            "ExposureValue": -3.0,                    # auto exposure, but 2 stops darker
+            "AwbEnable": False,                       # fixed white balance...
+            "ColourGains": ( 1.5, 1.5 ),              # ...so the laser's hue doesn't drift
+        }
     )
     picam2.configure( config )
     picam2.start()
@@ -164,6 +182,9 @@ def picam():
 
     lower = np.array( [ 40, 120, 120 ] )
     upper = np.array( [ 80, 255, 255 ] )
+    core_lower = np.array( [ 0,   0,   230 ] )     # any hue, any saturation, very bright
+    core_upper = np.array( [ 179, 255, 255 ] )
+    kernel = np.ones( ( 15, 15 ), np.uint8 )        # how far "next to green" reaches
 
     frame_count = 0
     while True:
@@ -175,7 +196,10 @@ def picam():
 
         # detect green object
         hsv = cv2.cvtColor( frame, cv2.COLOR_BGR2HSV )
-        mask = cv2.inRange( hsv, lower, upper )
+        green = cv2.inRange( hsv, lower, upper )                 # the green ring
+        core  = cv2.inRange( hsv, core_lower, core_upper )       # very bright pixels
+        near_green = cv2.dilate( green, kernel )                 # grow the ring a bit
+        mask = cv2.bitwise_or( green, cv2.bitwise_and( core, near_green ) )
         contours, _ = cv2.findContours( mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE )
 
         found = False
@@ -366,9 +390,6 @@ def gimbal_menu():
                         screen( "Gimbal setup", "COMPLETE" )
                     else:
                         screen( "Gimbal setup", f"FAILED {status}" )
-                    time.sleep( 3 )
-
-                    screen( "Gimbal setup", "COMPLETE")
                     time.sleep( 3 )
 
                     function_2_complete = True
