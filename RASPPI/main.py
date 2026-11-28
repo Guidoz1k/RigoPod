@@ -139,12 +139,14 @@ RES_V_2 = 1296 / 2  # half the vertical resolution
 RES_H_2 = 2304 / 2  # half the horizontal resolution
 SHOW_WINDOWS = True    # False for real measurements
 
+BIAS_X = -70 # 3D printing bias
+BIAS_Y = +40 # 3D printing bias
 CAM_TILT = math.radians( 45 )   # camera tilted up from horizontal
 
 def angle_conversion( cx, cy ):
     # ray through the pixel, in the camera frame (x right, y up, z = optical axis)
-    dx = cx - RES_H_2
-    dy = RES_V_2 - cy
+    dx = cx - RES_H_2 + BIAS_X
+    dy = RES_V_2 - cy + BIAS_Y
     dz = F_PX
 
     # rotate the ray into the body frame (undo the 45 deg camera tilt)
