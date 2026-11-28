@@ -13,8 +13,8 @@
 // ============ DEFINITIONS ============
 
 #define TOF_ZERO_X  0   // 0mm overall
-#define TOF_ZERO_Y  113 // +64mm pre 45deg rotation
-#define TOF_ZERO_Z  -23 // -96mm pre 45deg rotation
+#define TOF_ZERO_Y  64  // +64mm
+#define TOF_ZERO_Z  -96 // -96mm
 
 // ============ EXTERNAL TYPES ============
 

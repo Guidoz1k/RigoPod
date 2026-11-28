@@ -215,15 +215,16 @@ void parallax_correction( bool reset ){
     }
     else{ // overrides current_pitch and current_yaw
         if( tof_event == TOF_VALID ){
-            tof_axis = vector_new_pol( distance_measured, gimbal_yaw, gimbal_pitch );       // updates the tof's sight vector
-            camera_axis = vector_new_pol( distance_measured, command_yaw, command_pitch );  // updates the camera's sight vector
-            measured_range = vector_add( gimbal_vector, tof_axis );                         // calculates the vector formed by tof sensor and it's arm into a measured range
-            estimate_range = vector_projection( measured_range, camera_axis );              // projects measured range into the camera's sight vector to obtain an estimate range
-            true_value = vector_magni( estimate_range );                                    // calculates the magnitude of estimate range to obtain the true distance vector
-            write_uart_response( MODE_ACTIVE, true_value >> 8, true_value & 0xFF );            // writes the calculated value into UART
+            tof_axis = vector_new_pol( distance_measured, gimbal_yaw, gimbal_pitch + 4500 );        // updates the tof's sight vector
+            camera_axis = vector_new_pol( distance_measured, command_yaw, command_pitch + 4500 );   // updates the camera's sight vector
+
+            measured_range = vector_add( gimbal_vector, tof_axis );                 // calculates the vector formed by tof sensor and it's arm into a measured range
+            estimate_range = vector_projection( measured_range, camera_axis );      // projects measured range into the camera's sight vector to obtain an estimate range
+            true_value = vector_magni( estimate_range );                            // calculates the magnitude of estimate range to obtain the true distance vector
+            write_uart_response( MODE_ACTIVE, true_value >> 8, true_value & 0xFF ); // writes the calculated value into UART
 
             new_gimbal_axis = vector_sub( estimate_range, gimbal_vector );  // calculates the vector that points from the gimbal's origin to the estimate range
-            gimbal_pitch = vector_pitch( new_gimbal_axis );                 // calculate the vector's pitch
+            gimbal_pitch = vector_pitch( new_gimbal_axis ) - 4500;          // calculate the vector's pitch
             gimbal_yaw = vector_yawww ( new_gimbal_axis );                  // calculate the vector's yaw
             current_pitch = gimbal_pitch;                                   // updates the gimbal's new direction
             current_yaw = gimbal_yaw;                                       // updates the gimbal's new direction
@@ -254,7 +255,7 @@ void mode_transition( system_mode_t next_mode ){
     led_color( rgb_pattern[ next_mode ].red, rgb_pattern[ next_mode ].green, rgb_pattern[ next_mode ].blue );
 
     if( next_mode == MODE_ACTIVE ){
-        parallax_correction( active_state_flag == false ); // reset only when coming from IDLE
+        //parallax_correction( active_state_flag == false ); // reset only when coming from IDLE
         active_state_flag = true;
     }
     if( next_mode == MODE_WAITING )
@@ -262,7 +263,7 @@ void mode_transition( system_mode_t next_mode ){
 
     if( next_mode == MODE_IDLE ){
         active_state_flag = false;
-        parallax_correction( true );
+        //parallax_correction( true );
     }
 
     serial_write_bytes( uart_response[ next_mode ], 3 );
@@ -379,6 +380,6 @@ void test_routine(){
 
     while( 1 ){
         main_task();
-        //delay_tick();
+        delay_tick();
     }
 }
