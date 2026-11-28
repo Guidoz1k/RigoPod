@@ -24,6 +24,9 @@ import statistics
 import subprocess
 # for angle conversion
 import math
+# for the active mode log
+import os
+import csv
 
 #################### global variables ####################
 
@@ -137,7 +140,7 @@ def screen( line1, line2 ):
 F_PX = 1693         # focal length of the camera
 RES_V_2 = 1296 / 2  # half the vertical resolution
 RES_H_2 = 2304 / 2  # half the horizontal resolution
-SHOW_WINDOWS = True    # False for real measurements
+SHOW_WINDOWS = False    # False for real measurements
 
 BIAS_X = -70 # 3D printing bias
 BIAS_Y = +40 # 3D printing bias
@@ -245,6 +248,48 @@ def picam():
     cv2.destroyAllWindows()
     picam2.stop()
 
+#################### active mode log ####################
+
+LOG_DIR = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "logs" )
+
+class ActiveLog:
+    COLUMNS = [ "t_s", "seq", "valid", "yaw_cdeg", "pitch_cdeg", "status", "tof_mm" ]
+
+    def __init__( self ):
+        # numbered runs: active_001_..., active_002_... (never overwrites, even if the clock is wrong)
+        os.makedirs( LOG_DIR, exist_ok = True )
+        self.run = 1
+        while any( name.startswith( f"active_{self.run:03d}" ) for name in os.listdir( LOG_DIR ) ):
+            self.run += 1
+        self.path = os.path.join( LOG_DIR, f"active_{self.run:03d}_{time.strftime( '%Y%m%d-%H%M%S' )}.csv" )
+
+        self.file = open( self.path, "w", newline = "" )
+        self.csv = csv.writer( self.file )
+        self.csv.writerow( self.COLUMNS )
+        self.t0 = time.monotonic()
+        self.rows = 0
+
+    def write( self, snapshot, status, tof ):
+        self.csv.writerow( [
+            f"{ snapshot[ 't_ns' ] / 1e9 - self.t0 :.4f}",   # frame time since start [s]
+            snapshot[ "seq" ],                              # camera frame number
+            int( snapshot[ "valid" ] ),                     # 1 = dot found
+            snapshot[ "x" ],                                # yaw [cents of degree]
+            snapshot[ "y" ],                                # gimbal pitch [cents of degree], elevation = pitch + 45 deg
+            status,                                         # OK, FIRST, S, T, E, BAD x, TIMEOUT, NO TARGET
+            tof if tof is not None else "",                 # ESP distance [mm]
+        ] )
+        self.rows += 1
+
+        # push to the SD card once per second: a power cut loses at most 1 s
+        if self.rows % 30 == 0:
+            self.file.flush()
+            os.fsync( self.file.fileno() )
+
+    def close( self ):
+        self.file.close()
+        print( "log saved:", self.path, self.rows, "rows" )
+
 #################### UI thread ####################
 
 def clear_UI_events():
@@ -261,6 +306,8 @@ def active_menu():
     first_reply = True     # ESP's first 'A' is the parallax reset: distance is old
     tof = 0
     status = "-"
+
+    log = ActiveLog()
 
     screen( "Active Mode", "starting" )
     with target_cond:
@@ -297,11 +344,15 @@ def active_menu():
             first_reply = True               # ESP may time out to IDLE and reset again
         counts[ status ] = counts.get( status, 0 ) + 1
 
+        log.write( snapshot, status, reply if snapshot[ "valid" ] else None )
+
         # OLED is slow: update it only every 6th frame (5 Hz)
         if frames % 6 == 0:
             screen( f"ToF {tof}", f"{status}" )
 
     print( "frames", frames, "skipped", skipped, "status counts:", counts )
+
+    log.close()
 
     screen( f"frames  {frames}", f"skipped {skipped}" )
     time.sleep( 3 )
