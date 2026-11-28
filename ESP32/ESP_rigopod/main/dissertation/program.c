@@ -255,7 +255,7 @@ void mode_transition( system_mode_t next_mode ){
     led_color( rgb_pattern[ next_mode ].red, rgb_pattern[ next_mode ].green, rgb_pattern[ next_mode ].blue );
 
     if( next_mode == MODE_ACTIVE ){
-        //parallax_correction( active_state_flag == false ); // reset only when coming from IDLE
+        parallax_correction( active_state_flag == false ); // reset only when coming from IDLE
         active_state_flag = true;
     }
     if( next_mode == MODE_WAITING )
@@ -263,7 +263,7 @@ void mode_transition( system_mode_t next_mode ){
 
     if( next_mode == MODE_IDLE ){
         active_state_flag = false;
-        //parallax_correction( true );
+        parallax_correction( true );
     }
 
     serial_write_bytes( uart_response[ next_mode ], 3 );
